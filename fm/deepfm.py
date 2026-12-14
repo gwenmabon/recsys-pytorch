@@ -16,6 +16,7 @@ class DeepFMConfig:
     hidden: sizes of the MLP hidden layers, for example (64, 32).
     dropout: dropout rate after each hidden layer.
     """
+
     n_values: int
     n_fields: int
     dim: int = 8
@@ -51,7 +52,9 @@ class DeepFM(nn.Module):
     def forward(self, idx: torch.Tensor) -> torch.Tensor:
         """idx: (batch, n_fields) int64. Returns logits: (batch,)."""
         logits = self.fm(idx)  # (batch,)
-        embs = self.fm.v(idx)    # (batch, n_fields, dim)
-        inputs = embs.flatten(start_dim=1) # flatten outputs emb (batch, n_fields * dim)
-        outputs = self.mlp(inputs)   # (batch, 1)
+        embs = self.fm.v(idx)  # (batch, n_fields, dim)
+        inputs = embs.flatten(
+            start_dim=1
+        )  # flatten outputs emb (batch, n_fields * dim)
+        outputs = self.mlp(inputs)  # (batch, 1)
         return logits + outputs.squeeze(-1)

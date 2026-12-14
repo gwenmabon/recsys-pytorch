@@ -152,3 +152,34 @@ def fit(
             return res
     model.load_state_dict(best_state)
     return res
+
+
+def train_one_epoch_tensors(
+    model: nn.Module,
+    X: torch.Tensor,
+    y: torch.Tensor,
+    optimizer: torch.optim.Optimizer,
+    loss_fn: nn.Module,
+    batch_size: int,
+    generator: torch.Generator,
+    device: torch.device,
+) -> float:
+    """Train one epoch on data that is already in tensors, without a DataLoader.
+
+    X: (n_rows, n_fields) long. y: (n_rows,) float are already on the device
+    Returns the mean training loss over the epoch.
+    """
+    model.train()
+    n_rows = X.shape[0]
+    order = torch.randperm(n_rows, generator=generator).to(device)
+    total = 0.0
+    for idx in range(0, n_rows, batch_size):
+        X_idx = X[order[idx : idx + batch_size]]
+        y_idx = y[order[idx : idx + batch_size]]
+        optimizer.zero_grad()
+        logits = model(X_idx)
+        loss = loss_fn(logits, y_idx)
+        loss.backward()
+        optimizer.step()
+        total += loss.item() * y_idx.shape[0]
+    return total / n_rows

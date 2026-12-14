@@ -4,6 +4,6 @@ __pycache__/
 .ruff_cache/
 .DS_Store
 CLAUDE.local.md
-LEARNING.md
 playground/
 .idea/
+tds/

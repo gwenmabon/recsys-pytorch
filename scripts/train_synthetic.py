@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import time
 import numpy as np
 import torch
 from torch import nn
@@ -8,7 +9,7 @@ from torch.utils.data import DataLoader, random_split
 
 from fm.data import FMDataset
 from fm.model import FactorizationMachine
-from fm.train import train_one_epoch, evaluate, fit
+from fm.train import train_one_epoch, evaluate, fit, train_one_epoch_tensors
 from fm.deepfm import DeepFM, DeepFMConfig
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
@@ -31,6 +32,7 @@ def main(max_epochs=3) -> None:
     X, y = data["X"], data["y"]
     meta = json.loads((DATA_DIR / "synthetic_meta.json").read_text())
     n_values = meta["n_values"]
+    # ------------
     dataset = FMDataset(X, y)
     dataset_train, dataset_eval = random_split(
         dataset, [int(len(y) * 0.8), int(len(y) * 0.2)], generator=gen
@@ -38,11 +40,37 @@ def main(max_epochs=3) -> None:
     loader_train = DataLoader(dataset_train, batch_size=1024, shuffle=True)
     loader_eval = DataLoader(dataset_eval, batch_size=1024, shuffle=False)
     # model = FactorizationMachine(n_values, dim=8)
-    config = DeepFMConfig(n_values = n_values, n_fields = len(meta["fields"]))
+    config = DeepFMConfig(n_values=n_values, n_fields=len(meta["fields"]))
     model = DeepFM(config)
-    model_device = model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-2)
     loss_fn = nn.BCEWithLogitsLoss()
+    # for ep in range(epoch):
+    #     loss = train_one_epoch(
+    #         model,
+    #         loader_train,
+    #         optimizer,
+    #         loss_fn,
+    #         device,
+    #     )
+    #     print(f"Epoch {ep}: training loss {loss}")
+    #     eval_loss = evaluate(
+    #         model,
+    #         loader_eval,
+    #         loss_fn,
+    #         device,
+    #     )
+    #     print(f"Epoch {ep}: evaluation loss {eval_loss}")
+    #####
+
+    start = time.perf_counter()
+    train_one_epoch(model, loader_train, optimizer, loss_fn, device)
+    torch.mps.synchronize()  # wait until the GPU has finished
+    seconds = time.perf_counter() - start
+
+    n_rows = len(loader_train.dataset)
+    print(f"DataLoader loop: {n_rows / seconds:,.0f} rows/s ({seconds:.1f} s)")
+    # DataLoader loop: 106,623 rows/s (3.8 s)
+    #####
     losses = fit(
         model,
         loader_train,
@@ -50,11 +78,32 @@ def main(max_epochs=3) -> None:
         optimizer,
         loss_fn,
         device,
-        #max_epochs= max_epochs,
-        checkpoint_path=DATA_DIR / "fm.ckpt"
+        # max_epochs= max_epochs,
+        checkpoint_path=DATA_DIR / "fm.ckpt",
     )
     print("TRaining is over")
-    print_planted_pairs(model, meta)
+    # print_planted_pairs(model, meta)
+
+
+def measure(
+    model: nn.Module,
+    X: torch.Tensor,
+    y: torch.Tensor,
+    optimizer: torch.optim.Optimizer,
+    loss_fn: nn.Module,
+    batch_size: int,
+    generator: torch.Generator,
+    device: torch.device,
+    nrows: int,
+):
+    start = time.perf_counter()
+    train_one_epoch_tensors(
+        model, X, y, optimizer, loss_fn, batch_size, generator, device
+    )
+    torch.mps.synchronize()  # wait until the GPU has finished
+    seconds = time.perf_counter() - start
+
+    print(f"DataLoader loop: {nrows / seconds:,.0f} rows/s ({seconds:.1f} s)")
 
 
 def pair_contrasts(block: np.ndarray) -> np.ndarray:
@@ -110,4 +159,35 @@ def print_planted_pairs(model: FactorizationMachine, meta: dict) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # main()
+    gen = torch.manual_seed(0)
+    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    data = np.load(DATA_DIR / "synthetic.npz")
+    X, y = data["X"], data["y"]
+    meta = json.loads((DATA_DIR / "synthetic_meta.json").read_text())
+    n_values = meta["n_values"]
+    dataset = FMDataset(X, y)
+    dataset_train, dataset_eval = random_split(
+        dataset, [int(len(y) * 0.8), int(len(y) * 0.2)], generator=gen
+    )
+    loader_train = DataLoader(dataset_train, batch_size=1024, shuffle=True)
+    # loader_eval = DataLoader(dataset_eval, batch_size=1024, shuffle=False)
+    config = DeepFMConfig(n_values=n_values, n_fields=len(meta["fields"]))
+    model = DeepFM(config)
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-2)
+    loss_fn = nn.BCEWithLogitsLoss()
+
+    measure(
+        model.to(device),
+        torch.from_numpy(X).to("mps"),
+        torch.from_numpy(y).to("mps"),
+        optimizer,
+        loss_fn,
+        batch_size=4096,
+        generator=gen,
+        device="cpu",
+        nrows=len(X),
+    )
+
+    # cpu cpu
+    # DataLoader loop: 237,453 rows/s (1.7 s)
