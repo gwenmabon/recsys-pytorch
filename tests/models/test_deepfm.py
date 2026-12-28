@@ -1,6 +1,6 @@
 import torch
 
-from fm.deepfm import DeepFM, DeepFMConfig
+from recsys.models.deepfm import DeepFM, DeepFMConfig
 
 CONFIG = DeepFMConfig(n_values=50, n_fields=4, dim=3, hidden=(16, 8), dropout=0.0)
 

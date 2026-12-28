@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 import torch
 
-from fm.deepfm import DeepFM, DeepFMConfig
-from fm.scoring import score_parallel, score_rows
+from recsys.models.deepfm import DeepFM, DeepFMConfig
+from recsys.serving.scoring import score_parallel, score_rows
 
 CONFIG = DeepFMConfig(n_values=50, n_fields=4, dim=3, hidden=(16, 8), dropout=0.0)
 N_ROWS = 10_000

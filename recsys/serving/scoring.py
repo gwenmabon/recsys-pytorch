@@ -4,7 +4,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from fm.deepfm import DeepFM, DeepFMConfig
+from recsys.models.deepfm import DeepFM, DeepFMConfig
 
 
 def score_rows(

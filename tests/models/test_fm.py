@@ -1,6 +1,6 @@
 import torch
 
-from fm.model import FactorizationMachine
+from recsys.models.fm import FactorizationMachine
 
 
 def slow_pairs(vecs: torch.Tensor) -> torch.Tensor:

@@ -7,10 +7,10 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, random_split
 
-from fm.data import FMDataset
-from fm.model import FactorizationMachine
-from fm.train import train_one_epoch, evaluate, fit, train_one_epoch_tensors
-from fm.deepfm import DeepFM, DeepFMConfig
+from recsys.data.datasets import FMDataset
+from recsys.models.fm import FactorizationMachine
+from recsys.training.loop import train_one_epoch, evaluate, fit, train_one_epoch_tensors
+from recsys.models.deepfm import DeepFM, DeepFMConfig
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 

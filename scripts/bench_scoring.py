@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from fm.deepfm import DeepFM, DeepFMConfig
-from fm.scoring import _init_worker, _score_shard, score_parallel, score_rows
+from recsys.models.deepfm import DeepFM, DeepFMConfig
+from recsys.serving.scoring import _init_worker, _score_shard, score_parallel, score_rows
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 

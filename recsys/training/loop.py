@@ -5,7 +5,7 @@ from torch import nn
 import numpy as np
 from torch.utils.data import DataLoader
 import copy
-from fm.checkpoints import save_checkpoint, load_checkpoint
+from recsys.training.checkpoints import save_checkpoint, load_checkpoint
 from pathlib import Path
 
 

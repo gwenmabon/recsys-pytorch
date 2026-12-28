@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import torch
 from torch import nn
 
-from fm.model import FactorizationMachine
+from recsys.models.fm import FactorizationMachine
 
 
 @dataclass(frozen=True)

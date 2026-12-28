@@ -5,9 +5,9 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader
 
-from fm.data import FMDataset
-from fm.model import FactorizationMachine
-from fm.train import train_one_epoch
+from recsys.data.datasets import FMDataset
+from recsys.models.fm import FactorizationMachine
+from recsys.training.loop import train_one_epoch
 
 
 def test_one_epoch_on_tiny_data_trains() -> None:

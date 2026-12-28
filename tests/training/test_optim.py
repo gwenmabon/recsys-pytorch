@@ -1,7 +1,7 @@
 import torch
 
-from fm.deepfm import DeepFM, DeepFMConfig
-from fm.optim import build_param_groups
+from recsys.models.deepfm import DeepFM, DeepFMConfig
+from recsys.training.optim import build_param_groups
 
 CONFIG = DeepFMConfig(n_values=100, n_fields=8)
 WEIGHT_DECAY = 1e-2
