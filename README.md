@@ -68,6 +68,14 @@ For a quick try, `prepare_avazu.py --n-rows 2000000` then `compare_models.py --d
 
 `make_synthetic.py` and `train_synthetic.py` run the DeepFM on synthetic data with known pair interactions, without any download.
 
+## ONNX export
+
+```bash
+uv run python scripts/export_deepfm.py
+```
+
+Exports the DeepFM trained by `compare_models.py` to `data/deepfm.onnx`, for any batch size. The script then compares ONNX Runtime with PyTorch on rows of the test day, for batch sizes 1, 2 and 1000, and fails if a logit differs by more than 1e-5. The largest difference measured is 1e-6.
+
 ## Limitations
 
 - One dataset and one test day, with no online test.
@@ -78,7 +86,7 @@ For a quick try, `prepare_avazu.py --n-rows 2000000` then `compare_models.py --d
 
 ## Next
 
-- ONNX export, and serving from RustRetrieve with latency numbers.
+- Serving the ONNX model from RustRetrieve, with latency numbers.
 - Sequence model (SASRec) on the user history.
 
 ## References

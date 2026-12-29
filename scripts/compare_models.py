@@ -119,6 +119,8 @@ def main() -> None:
             metrics = compute_metrics(score_rows(model, X[test], 65536), y[test])
             if seed == 0:
                 calibration[name] = {k: metrics[k] for k in ("predicted", "observed")}
+                file_name = f"{name.lower().replace(' ', '_')}_{args.data}.pt"
+                torch.save(model.state_dict(), ROOT / "data" / file_name)
             rows.append(
                 {
                     "model": name,
