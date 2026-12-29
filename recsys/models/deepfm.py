@@ -24,6 +24,18 @@ class DeepFMConfig:
     dropout: float = 0.1
 
 
+def make_mlp(config: DeepFMConfig) -> nn.Sequential:
+    layers = []
+    in_dim = config.n_fields * config.dim
+    for hidden_dim in config.hidden:
+        layers.append(nn.Linear(in_dim, hidden_dim))
+        layers.append(nn.ReLU())
+        layers.append(nn.Dropout(config.dropout))
+        in_dim = hidden_dim
+    layers.append(nn.Linear(in_dim, 1))
+    return nn.Sequential(*layers)
+
+
 class DeepFM(nn.Module):
     """FM + MLP on the same embeddings. Returns one logit for each row.
 
@@ -38,16 +50,7 @@ class DeepFM(nn.Module):
     def __init__(self, config: DeepFMConfig) -> None:
         super().__init__()
         self.fm = FactorizationMachine(config.n_values, config.dim)
-        layers = []
-        in_dim = config.n_fields * config.dim
-        for hidden_dim in config.hidden:
-            layers.append(nn.Linear(in_dim, hidden_dim))
-            layers.append(nn.ReLU())
-            layers.append(nn.Dropout(config.dropout))
-            in_dim = hidden_dim
-
-        layers.append(nn.Linear(in_dim, 1))
-        self.mlp = nn.Sequential(*layers)
+        self.mlp = make_mlp(config)
 
     def forward(self, idx: torch.Tensor) -> torch.Tensor:
         """idx: (batch, n_fields) int64. Returns logits: (batch,)."""
