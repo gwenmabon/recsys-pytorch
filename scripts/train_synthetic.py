@@ -1,3 +1,4 @@
+import logging
 import json
 from pathlib import Path
 
@@ -7,27 +8,31 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, random_split
 
-from recsys.data.datasets import FMDataset
+from recsys.data.datasets import FMDataset, TensorBatches
 from recsys.models.fm import FactorizationMachine
-from recsys.training.loop import train_one_epoch, evaluate, fit, train_one_epoch_tensors
+from recsys.training.loop import train_one_epoch, fit
 from recsys.models.deepfm import DeepFM, DeepFMConfig
+from recsys.training.checkpoints import checkpoint_path
+from recsys.training.device import get_device, synchronize
+
+logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
-def main(max_epochs=3) -> None:
+def main(max_epochs=3, seed=0) -> None:
     """Train the FM on the synthetic data and print the loss for each epoch.
 
     Loads data/synthetic.npz (X, y) and data/synthetic_meta.json (n_values),
     builds the dataset and a shuffled loader with batches of 1024 rows,
-    creates the model on the device (mps if available, else cpu), and trains
+    creates the model on the device, and trains
     it for 5 epochs with Adam (lr=1e-2) and BCEWithLogitsLoss.
 
     Prints one line for each epoch: the epoch number and the mean loss.
     The loss must go down from epoch 1 to epoch 5.
     """
-    gen = torch.manual_seed(0)
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    gen = torch.manual_seed(seed)
+    device = get_device()
     data = np.load(DATA_DIR / "synthetic.npz")
     X, y = data["X"], data["y"]
     meta = json.loads((DATA_DIR / "synthetic_meta.json").read_text())
@@ -41,7 +46,7 @@ def main(max_epochs=3) -> None:
     loader_eval = DataLoader(dataset_eval, batch_size=1024, shuffle=False)
     # model = FactorizationMachine(n_values, dim=8)
     config = DeepFMConfig(n_values=n_values, n_fields=len(meta["fields"]))
-    model = DeepFM(config)
+    model = DeepFM(config).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-2)
     loss_fn = nn.BCEWithLogitsLoss()
     # for ep in range(epoch):
@@ -52,23 +57,23 @@ def main(max_epochs=3) -> None:
     #         loss_fn,
     #         device,
     #     )
-    #     print(f"Epoch {ep}: training loss {loss}")
+    #     logger.info(f"Epoch {ep}: training loss {loss}")
     #     eval_loss = evaluate(
     #         model,
     #         loader_eval,
     #         loss_fn,
     #         device,
     #     )
-    #     print(f"Epoch {ep}: evaluation loss {eval_loss}")
+    #     logger.info(f"Epoch {ep}: evaluation loss {eval_loss}")
     #####
 
     start = time.perf_counter()
     train_one_epoch(model, loader_train, optimizer, loss_fn, device)
-    torch.mps.synchronize()  # wait until the GPU has finished
+    synchronize(device)  # wait until the GPU has finished
     seconds = time.perf_counter() - start
 
     n_rows = len(loader_train.dataset)
-    print(f"DataLoader loop: {n_rows / seconds:,.0f} rows/s ({seconds:.1f} s)")
+    logger.info(f"DataLoader loop: {n_rows / seconds:,.0f} rows/s ({seconds:.1f} s)")
     # DataLoader loop: 106,623 rows/s (3.8 s)
     #####
     losses = fit(
@@ -79,9 +84,9 @@ def main(max_epochs=3) -> None:
         loss_fn,
         device,
         # max_epochs= max_epochs,
-        checkpoint_path=DATA_DIR / "fm.ckpt",
+        checkpoint_path=checkpoint_path(DATA_DIR, "deepfm", "synthetic", seed),
     )
-    print("TRaining is over")
+    logger.info("Training is over")
     # print_planted_pairs(model, meta)
 
 
@@ -97,13 +102,12 @@ def measure(
     nrows: int,
 ):
     start = time.perf_counter()
-    train_one_epoch_tensors(
-        model, X, y, optimizer, loss_fn, batch_size, generator, device
-    )
-    torch.mps.synchronize()  # wait until the GPU has finished
+    batches = TensorBatches(X, y, batch_size, generator)
+    train_one_epoch(model, batches, optimizer, loss_fn, device)
+    synchronize(device)  # wait until the GPU has finished
     seconds = time.perf_counter() - start
 
-    print(f"DataLoader loop: {nrows / seconds:,.0f} rows/s ({seconds:.1f} s)")
+    logger.info(f"TensorBatches loop: {nrows / seconds:,.0f} rows/s ({seconds:.1f} s)")
 
 
 def pair_contrasts(block: np.ndarray) -> np.ndarray:
@@ -152,16 +156,19 @@ def print_planted_pairs(model: FactorizationMachine, meta: dict) -> None:
                     pairs.append((name, float(contrast[i, j]), planted.get((a, b))))
     pairs.sort(key=lambda p: abs(p[1]), reverse=True)
 
-    print(f"\n{'pair':<20} | {'learned':>8} | {'planted':>8}")
+    logger.info(f"\n{'pair':<20} | {'learned':>8} | {'planted':>8}")
     for name, effect_hat, effect in pairs[: len(planted) + 3]:
         shown = f"{effect:>8.2f}" if effect is not None else f"{'-':>8}"
-        print(f"{name:<20} | {effect_hat:>8.2f} | {shown}")
+        logger.info(f"{name:<20} | {effect_hat:>8.2f} | {shown}")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S"
+    )
     # main()
     gen = torch.manual_seed(0)
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    device = get_device()
     data = np.load(DATA_DIR / "synthetic.npz")
     X, y = data["X"], data["y"]
     meta = json.loads((DATA_DIR / "synthetic_meta.json").read_text())
@@ -179,13 +186,13 @@ if __name__ == "__main__":
 
     measure(
         model.to(device),
-        torch.from_numpy(X).to("mps"),
-        torch.from_numpy(y).to("mps"),
+        torch.from_numpy(X).to(device),
+        torch.from_numpy(y).to(device),
         optimizer,
         loss_fn,
         batch_size=4096,
         generator=gen,
-        device="cpu",
+        device=get_device(),
         nrows=len(X),
     )
 

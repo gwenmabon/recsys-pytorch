@@ -1,17 +1,21 @@
 from __future__ import annotations
 
+import logging
 import torch
 from torch import nn
 import numpy as np
 from torch.utils.data import DataLoader
 import copy
+from recsys.data.datasets import TensorBatches
 from recsys.training.checkpoints import save_checkpoint, load_checkpoint
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 def train_one_epoch(
     model: nn.Module,
-    loader: DataLoader,
+    loader: DataLoader | TensorBatches,
     optimizer: torch.optim.Optimizer,
     loss_fn: nn.Module,
     device: torch.device,
@@ -52,7 +56,7 @@ def train_one_epoch(
 @torch.no_grad()
 def evaluate(
     model: nn.Module,
-    loader: DataLoader,
+    loader: DataLoader | TensorBatches,
     loss_fn: nn.Module,
     device: torch.device,
 ) -> float:
@@ -76,8 +80,8 @@ def evaluate(
 
 def fit(
     model: nn.Module,
-    train_loader: DataLoader,
-    val_loader: DataLoader,
+    train_loader: DataLoader | TensorBatches,
+    val_loader: DataLoader | TensorBatches,
     optimizer: torch.optim.Optimizer,
     loss_fn: nn.Module,
     device: torch.device,
@@ -128,14 +132,14 @@ def fit(
         res.append((train_loss, eval_loss))
         wait += 1
 
-        print(f"Epoch {epoch}: training loss {train_loss}")
-        print(f"Epoch {epoch}: evaluation loss {eval_loss}")
+        logger.info(f"Epoch {epoch}: training loss {train_loss}")
+        logger.info(f"Epoch {epoch}: evaluation loss {eval_loss}")
 
         if best_loss - eval_loss >= min_delta:
             best_state = copy.deepcopy(model.state_dict())
             best_loss = eval_loss
             wait = 0
-            print("Updating best state")
+            logger.info("Updating best state")
 
         if checkpoint_path is not None:
             early_stop = {
@@ -147,39 +151,8 @@ def fit(
             save_checkpoint(checkpoint_path, model, optimizer, epoch, early_stop)
 
         if wait == patience:
-            print(f"{patience} epochs in a row did not improve the loss")
+            logger.info(f"{patience} epochs in a row did not improve the loss")
             model.load_state_dict(best_state)
             return res
     model.load_state_dict(best_state)
     return res
-
-
-def train_one_epoch_tensors(
-    model: nn.Module,
-    X: torch.Tensor,
-    y: torch.Tensor,
-    optimizer: torch.optim.Optimizer,
-    loss_fn: nn.Module,
-    batch_size: int,
-    generator: torch.Generator,
-    device: torch.device,
-) -> float:
-    """Train one epoch on data that is already in tensors, without a DataLoader.
-
-    X: (n_rows, n_fields) long. y: (n_rows,) float are already on the device
-    Returns the mean training loss over the epoch.
-    """
-    model.train()
-    n_rows = X.shape[0]
-    order = torch.randperm(n_rows, generator=generator).to(device)
-    total = 0.0
-    for idx in range(0, n_rows, batch_size):
-        X_idx = X[order[idx : idx + batch_size]]
-        y_idx = y[order[idx : idx + batch_size]]
-        optimizer.zero_grad()
-        logits = model(X_idx)
-        loss = loss_fn(logits, y_idx)
-        loss.backward()
-        optimizer.step()
-        total += loss.item() * y_idx.shape[0]
-    return total / n_rows

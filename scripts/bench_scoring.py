@@ -1,3 +1,4 @@
+import logging
 import json
 import multiprocessing as mp
 import time
@@ -8,15 +9,21 @@ import numpy as np
 import torch
 
 from recsys.models.deepfm import DeepFM, DeepFMConfig
-from recsys.serving.scoring import _init_worker, _score_shard, score_parallel, score_rows
+from recsys.serving.scoring import (
+    _init_worker,
+    _score_shard,
+    score_parallel,
+    score_rows,
+)
 
+logger = logging.getLogger(__name__)
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 def print_row(
     name: str, workers: int, threads: int, seconds: float, n_rows: int, diff: float
 ) -> None:
-    print(
+    logger.info(
         f"| {name:<34} | {workers:>7} | {threads:>7} | {seconds:>8.2f} | {n_rows / seconds:>12,.0f} | {diff:>12.2e} |"
     )
 
@@ -33,11 +40,13 @@ def main() -> None:
     default_threads = torch.get_num_threads()
     n_rows = len(X)
 
-    print(f"{n_rows:,} rows, default threads: {default_threads}\n")
-    print(
+    logger.info(f"{n_rows:,} rows, default threads: {default_threads}\n")
+    logger.info(
         f"| {'Setup':<34} | {'Workers':>7} | {'Threads':>7} | {'Time (s)':>8} | {'rows/s':>12} | {'Max abs diff':>12} |"
     )
-    print(f"|{'-' * 36}|{'-' * 9}:|{'-' * 9}:|{'-' * 10}:|{'-' * 14}:|{'-' * 14}:|")
+    logger.info(
+        f"|{'-' * 36}|{'-' * 9}:|{'-' * 9}:|{'-' * 10}:|{'-' * 14}:|{'-' * 14}:|"
+    )
 
     # 1 process, default threads: the reference scores.
     start = time.perf_counter()
@@ -71,7 +80,7 @@ def main() -> None:
         print_row(name, n_workers, threads, seconds, n_rows, np.abs(scores - ref).max())
 
     # Same workers, but started before the clock: scoring time only.
-    print()
+    logger.info("")
     for n_workers, threads, name in [
         (2, 1, "Warm pool"),
         (4, 1, "Warm pool"),
@@ -111,4 +120,7 @@ def score_warm_pool(
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S"
+    )
     main()

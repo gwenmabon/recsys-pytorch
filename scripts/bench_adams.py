@@ -1,3 +1,4 @@
+import logging
 from torch import nn
 import torch
 from torch.optim import Adam, AdamW
@@ -6,17 +7,16 @@ from collections.abc import Callable
 import json
 from pathlib import Path
 
-import time
 import numpy as np
-import torch
-from torch import nn
 from torch.utils.data import DataLoader, random_split
 
 from recsys.data.datasets import FMDataset
-from recsys.models.fm import FactorizationMachine
+from recsys.training.device import get_device
 from recsys.training.optim import build_param_groups
-from recsys.training.loop import train_one_epoch, evaluate, fit, train_one_epoch_tensors
+from recsys.training.loop import fit
 from recsys.models.deepfm import DeepFM, DeepFMConfig
+
+logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
@@ -28,20 +28,20 @@ def tensor_example():
     for i in range(10):
         opt_A.step()
         if i % 5:
-            print(p.item())
-    print("----------------------")
+            logger.info(p.item())
+    logger.info("----------------------")
     p = nn.Parameter(torch.tensor([1.0]))
     p.grad = torch.zeros_like(p)
     opt_AW = AdamW([p], lr=0.1, weight_decay=0.1)
     for i in range(10):
         opt_AW.step()
         if i % 5:
-            print(p.item())
+            logger.info(p.item())
 
 
 def run(
-        make_optimizer: Callable[[nn.Module], torch.optim.Optimizer],
-        n_epochs: int = 5,
+    make_optimizer: Callable[[nn.Module], torch.optim.Optimizer],
+    n_epochs: int = 5,
 ) -> dict[str, float]:
     """Train a fresh DeepFM on small with fit, then summarize.
 
@@ -51,7 +51,7 @@ def run(
     Returns those two, fm.v.weight.norm().item(), fm.bias.item().
     """
     gen = torch.manual_seed(0)
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    device = get_device()
     data = np.load(DATA_DIR / "synthetic.npz")
     X, y = data["X"], data["y"]
     meta = json.loads((DATA_DIR / "synthetic_meta.json").read_text())
@@ -75,10 +75,10 @@ def run(
         optimizer,
         loss_fn,
         device,
-        max_epochs= n_epochs,
-        #checkpoint_path=DATA_DIR / "fm.ckpt",
+        max_epochs=n_epochs,
+        # checkpoint_path=DATA_DIR / "fm.ckpt",
     )
-    return {"norm": model.fm.v.weight.norm().item(), "bias":model.fm.bias.item()}
+    return {"norm": model.fm.v.weight.norm().item(), "bias": model.fm.bias.item()}
 
 
 def main() -> None:
@@ -90,10 +90,13 @@ def main() -> None:
     adam_opt = lambda x: Adam(x.parameters(), lr=1e-2, weight_decay=1e-2)
     adamW_opt = lambda x: AdamW(build_param_groups(x, 1e-2), lr=1e-2, weight_decay=1e-2)
     res = run(adam_opt)
-    print(res)
+    logger.info(res)
     ans = run(adamW_opt)
-    print(ans)
+    logger.info(ans)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S"
+    )
     main()

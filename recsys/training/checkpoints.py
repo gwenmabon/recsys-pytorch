@@ -3,6 +3,10 @@ from torch import nn
 import torch
 
 
+def checkpoint_path(directory: Path, model: str, dataset: str, seed: int) -> Path:
+    return directory / f"{model}_{dataset}_seed{seed}.ckpt"
+
+
 def save_checkpoint(
     path: Path,
     model: nn.Module,

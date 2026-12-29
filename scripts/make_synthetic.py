@@ -1,3 +1,4 @@
+import logging
 import argparse
 import json
 from pathlib import Path
@@ -5,6 +6,8 @@ from pathlib import Path
 import numpy as np
 
 from recsys.data.synthetic import PRESETS, make
+
+logger = logging.getLogger(__name__)
 
 OUT_DIR = Path(__file__).resolve().parents[1] / "data"
 
@@ -25,7 +28,7 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     np.savez(args.out_dir / "synthetic.npz", X=X, y=y)
     (args.out_dir / "synthetic_meta.json").write_text(json.dumps(meta, indent=2))
-    print(
+    logger.info(
         f"preset={args.preset} rows={meta['n_rows']:,} fields={len(meta['fields'])} "
         f"n_values={meta['n_values']:,} positive_rate={y.mean():.3f} "
         f"size={X.nbytes / 1e9:.2f} GB"
@@ -33,4 +36,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S"
+    )
     main()
