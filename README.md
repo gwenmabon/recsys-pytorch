@@ -1,10 +1,10 @@
 # recsys-pytorch
 
-Click prediction models in PyTorch: logistic regression, Factorization Machine (FM) and DeepFM, compared on the 40 million rows of the public Avazu dataset.
+Recommender system models in PyTorch, trained and compared on public datasets. The first part covers ranking: logistic regression, Factorization Machine (FM) and DeepFM, on the 40 million rows of Avazu.
 
 Companion repo to [RustRetrieve](https://github.com/gwenmabon/rustretrieve), a real-time retrieval and ranking engine in Rust. RustRetrieve handles candidate retrieval and serving; this repo trains the ranking models.
 
-## Results
+## Ranking results (Avazu)
 
 Trained on 8 days, validated on the 9th, tested on the 10th. Mean ± standard deviation over 3 seeds.
 
